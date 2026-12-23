@@ -482,10 +482,27 @@ pub async fn download(
         name.split_once(version_marker.as_str())
             .map(|(id, _)| id.to_string())
     });
-    let response = website::request(&asset.url, &headers, None).await.map_err(|error| error.message)?;
-    if response.status().as_u16() != 200 {
-        return Err(format!("下载插件包失败：官网返回 HTTP {}", response.status().as_u16()));
+    // 官网源站按 IP 限流（2026-12 实测回源路径 429），CDN 那条走边缘缓存不限流。
+    // 先试 CDN，拿不到 200 再回落原地址 —— 内容由 SHA-256 与包内签名兜底，
+    // 两条地址指向同一个文件，选路不影响任何校验。
+    let mut targets = Vec::new();
+    if let Some(cdn) = asset.sha256.as_deref().and_then(|sha| website::cdn_plugin_url(&asset.url, sha)) {
+        targets.push(cdn);
     }
+    targets.push(asset.url.clone());
+    let mut response = None;
+    let mut last_status = 0;
+    for target in &targets {
+        let attempt = website::request(target, &headers, None).await.map_err(|error| error.message)?;
+        if attempt.status().as_u16() == 200 {
+            response = Some(attempt);
+            break;
+        }
+        last_status = attempt.status().as_u16();
+    }
+    let Some(response) = response else {
+        return Err(format!("下载插件包失败：官网返回 HTTP {last_status}"));
+    };
     let buffer = read_download(response, asset, &mut progress).await?;
     if let Some(expected) = asset.sha256.as_ref() {
         if super::install::sha256_hex(&buffer) != *expected {

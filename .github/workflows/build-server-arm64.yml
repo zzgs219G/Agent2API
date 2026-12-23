@@ -1,0 +1,95 @@
+name: build-server-arm64
+
+# 自用云构建：只编 `agent2api-server`（headless 网关）的 aarch64-unknown-linux-gnu
+# 产物，产出与官方 `agent2api-server-linux-arm64.tar.gz` 同布局的包挂到 Artifact。
+#
+# 背景：上游的 build.yml 只是往 `Agent2Builder/agent2api-releases` 派发，那个仓库
+# 我们无权触发。这里在 fork 里自己跑同一条编译命令，用来验证本地补丁（插件包优先
+# 走 CDN 下载）并拿到可直接在 Termux 里用 glibc-runner 跑的二进制。
+#
+# 不创建 Release、不推镜像，只上传 Artifact（保留 7 天）。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/**]
+    paths:
+      - 'desktop-tauri/src-tauri/server/**'
+      - 'desktop-tauri/src-tauri/Cargo.toml'
+      - 'desktop-tauri/src-tauri/Cargo.lock'
+      - '.github/workflows/build-server-arm64.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-server-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: 安装 aarch64 交叉工具链
+        # rusqlite(bundled sqlite) / ring 的 C 源码要 aarch64 的 C 编译器；
+        # libc6-dev-arm64-cross 是 gcc-aarch64-linux-gnu 的 Recommends，
+        # --no-install-recommends 下必须显式列出（见上游 Dockerfile 的同类说明）。
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri -> ../../target
+          cache-on-failure: true
+
+      - name: 单元测试（本次改动的 CDN 改写用例）
+        working-directory: desktop-tauri/src-tauri
+        run: |
+          cargo test --locked -p agent2api-server --lib \
+            server::core::update::website::tests::cdn_plugin_url_rewrites_official_download_paths_only
+
+      - name: 交叉编译 agent2api-server (aarch64)
+        working-directory: desktop-tauri/src-tauri
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
+        run: |
+          cargo build --locked --release -p agent2api-server \
+            --target aarch64-unknown-linux-gnu
+
+      - name: 打包（与官方 linux-server 包同布局）
+        run: |
+          set -euo pipefail
+          NAME="agent2api-server-linux-arm64.tar.gz"
+          mkdir -p dist stage/pkg
+          cp target/aarch64-unknown-linux-gnu/release/agent2api-server stage/pkg/
+          cp -r desktop-tauri/ui stage/pkg/ui
+          cp packaging/linux/install.sh \
+             packaging/linux/agent2api.service \
+             packaging/linux/agent2api.env.example stage/pkg/
+          tar -C stage/pkg -czf "dist/$NAME" \
+            agent2api-server ui install.sh agent2api.service agent2api.env.example
+          ( cd dist && sha256sum "$NAME" > "$NAME.sha256" )
+          cat "dist/$NAME.sha256"
+          ls -lh dist
+          file stage/pkg/agent2api-server || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-server-arm64
+          path: dist/*
+          if-no-files-found: error

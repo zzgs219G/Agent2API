@@ -104,6 +104,31 @@ pub fn download_url(value: &str) -> bool {
     })
 }
 
+/// 把官网的插件包下载地址改写成 CDN 形式：
+/// `/downloads/plugins/{id}/{tag}/{name}` → `/agent2api/plugins/{id}/{tag}/{sha256}/{name}`。
+///
+/// ── 为什么需要改写 ──────────────────────────────────────────
+/// 目录里的 `browser_download_url` 只给官网那条（`cf-cache-status: BYPASS`，
+/// 每次回源）。实测（2026-12-24）回源路径会按 IP 被 Cloudflare 限流成 429，
+/// 而 CDN 那条走边缘缓存（`HIT`）不限流。两条地址指向**同一个文件**：sha256
+/// 来自目录里的 `digest`，下载后仍要过 SHA-256 比对与包内 ed25519 验签，
+/// 所以这里只做选路变换，不放松任何判据。
+///
+/// 拿不到合法 sha256、或不是官网 `/downloads/plugins/` 形状时返回 `None` ——
+/// 调用方继续用原地址，行为与改动前一致。
+pub fn cdn_plugin_url(value: &str, sha256: &str) -> Option<String> {
+    if !is_sha256_hex(sha256) { return None; }
+    let url = url::Url::parse(value).ok()?;
+    if url.origin().ascii_serialization() != ORIGIN || url.query().is_some() { return None; }
+    // 直接用**未解码**的路径段拼新地址：现有的 `plugin_url()` 对 CDN 分支是按
+    // 解码后的段比对，中文/特殊字符的编码形态两边各自成立。
+    let segments: Vec<&str> = url.path_segments()?.collect();
+    let [first, second, id, tag, name] = segments.as_slice() else { return None };
+    if *first != "downloads" || *second != "plugins" { return None; }
+    let candidate = format!("{CDN_ORIGIN}/agent2api/plugins/{id}/{tag}/{sha256}/{name}");
+    plugin_download_url(&candidate).then_some(candidate)
+}
+
 pub fn plugin_download_url(value: &str) -> bool {
     trusted_url(value) && url::Url::parse(value).is_ok_and(|url| {
         let origin = url.origin().ascii_serialization();
@@ -357,6 +382,27 @@ mod tests {
         assert!(!plugin_download_url(
             "https://example.com/downloads/plugins/demo/v1/demo.zip"
         ));
+    }
+
+    #[test]
+    fn cdn_plugin_url_rewrites_official_download_paths_only() {
+        let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let official = "https://agent2api.dev/downloads/plugins/agent2api-wasm-workbuddy/wasm-workbuddy-v0.1.8/agent2api-wasm-workbuddy-0.1.8-wasm32-unknown-unknown.zip";
+        assert_eq!(
+            cdn_plugin_url(official, sha).as_deref(),
+            Some(format!(
+                "https://cdn.agent2api.dev/agent2api/plugins/agent2api-wasm-workbuddy/wasm-workbuddy-v0.1.8/{sha}/agent2api-wasm-workbuddy-0.1.8-wasm32-unknown-unknown.zip"
+            ).as_str())
+        );
+        // 已经是 CDN 形态、非 sha256、带 query、非官网域名：一律不改写
+        assert!(cdn_plugin_url(
+            &format!("https://cdn.agent2api.dev/agent2api/plugins/a/b/{sha}/c.zip"), sha
+        ).is_none());
+        assert!(cdn_plugin_url(official, "not-a-sha").is_none());
+        assert!(cdn_plugin_url(&format!("{official}?x=1"), sha).is_none());
+        assert!(cdn_plugin_url(
+            "https://example.com/downloads/plugins/a/b/c.zip", sha
+        ).is_none());
     }
 
     #[test]
