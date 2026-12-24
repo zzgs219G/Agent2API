@@ -361,7 +361,7 @@ fn write_model(entry: &mut Value, profile: &Profile, v2: bool, model: &super::su
             set(&mut item, &["options"], options)?;
         }
     }
-    set(&mut entry, &["models", &model.id], item)?;
+    set(entry, &["models", &model.id], item)?;
     Ok(())
 }
 
