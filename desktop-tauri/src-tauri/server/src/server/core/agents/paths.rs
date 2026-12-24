@@ -521,8 +521,9 @@ pub fn detect_with_context(
             .and_then(|major| major.parse::<u32>().ok())
             .is_some_and(|major| major >= 2)
     {
-        unsupported = true;
-        note = Some("检测到 OpenCode v2；当前仅适配 v1 provider 格式，暂不开放写入。".into());
+        // v2 已适配（clients::opencode 同时读 `provider` 与 `providers` 两种格式），
+        // 这里只留版本号供界面展示，不再把整页判成 unsupported。
+        note = None;
     }
     Detection {
         detected: !evidence.is_empty(),

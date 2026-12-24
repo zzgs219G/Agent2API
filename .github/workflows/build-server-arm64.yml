@@ -55,11 +55,15 @@ jobs:
           workspaces: desktop-tauri/src-tauri -> ../../target
           cache-on-failure: true
 
-      - name: 单元测试（本次改动的 CDN 改写用例）
+      - name: 单元测试（CDN 改写 + OpenCode v1/v2 双向）
         working-directory: desktop-tauri/src-tauri
         run: |
           cargo test --locked -p agent2api-server --lib \
             server::core::update::website::tests::cdn_plugin_url_rewrites_official_download_paths_only
+          cargo test --locked -p agent2api-server --lib \
+            server::core::agents::clients::opencode::tests
+          # 测试编译检查：agent2api 的 AGENTS.md 要求改后端后必须确认测试目标可编
+          cargo test --locked -p agent2api-server --no-run
 
       - name: 交叉编译 agent2api-server (aarch64)
         working-directory: desktop-tauri/src-tauri
