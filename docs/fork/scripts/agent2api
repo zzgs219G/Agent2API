@@ -1,0 +1,75 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# agent2api —— 在任何目录下启动/停止 Agent2API 网关（Termux）
+#
+#   agent2api            启动（后台常驻，关掉 Termux 也活着；同一会话可继续用）
+#   agent2api -f         启动（前台，Ctrl+C 退出）
+#   agent2api stop       停止
+#   agent2api status     看状态
+#   agent2api log        跟日志
+#
+# 为什么不能直接 ./agent2api-server：
+#   1. Termux 是 bionic libc，那个二进制是 glibc 的 → 必须经 glibc-runner
+#   2. glibc-runner 用 ld.so 启动，程序里 current_exe() 拿到的是 ld.so 的路径，
+#      于是它会在 /data/data/.../usr/glibc/lib/ui 找面板 → 404
+#      所以这里显式给 AGENT2API_UI_DIR
+
+DIR="$HOME/a2abuild"
+BIN="$DIR/agent2api-server"
+LOG="$DIR/server.log"
+HEALTH="http://127.0.0.1:3065/health"
+
+if [ ! -x "$BIN" ]; then
+  echo "找不到 $BIN" >&2
+  exit 1
+fi
+
+alive() { curl -sS -m 2 -o /dev/null "$HEALTH" 2>/dev/null; }
+
+case "${1:-}" in
+  stop)
+    pkill -f "ld.so ./agent2api-server" >/dev/null 2>&1 && echo "已停止" || echo "没在跑"
+    exit 0
+    ;;
+  status)
+    if alive; then
+      echo "✅ 运行中  http://127.0.0.1:3065/   （pid $(pgrep -f 'ld.so ./agent2api-server' | head -1)）"
+    else
+      echo "❌ 没在跑"
+    fi
+    exit 0
+    ;;
+  log)
+    tail -f "$LOG"
+    exit 0
+    ;;
+  -d|--daemon)
+    # 兼容旧写法：直接落到默认的后台启动
+    ;;
+  -h|--help)
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+esac
+
+case "${1:-}" in
+  -f|--foreground)
+    if alive; then
+      echo "已经在跑了 → http://127.0.0.1:3065/"
+      exit 0
+    fi
+    cd "$DIR" || exit 1
+    export AGENT2API_UI_DIR="$DIR/ui"
+    exec glibc-runner ./agent2api-server
+    ;;
+esac
+
+# 默认：后台常驻启动（关掉 Termux 也活着），命令立刻返回
+if alive; then
+  echo "已经在跑了 → http://127.0.0.1:3065/"
+  exit 0
+fi
+cd "$DIR" || exit 1
+AGENT2API_UI_DIR="$DIR/ui" setsid nohup \
+  glibc-runner ./agent2api-server >> "$LOG" 2>&1 < /dev/null &
+sleep 4
+alive && echo "✅ 已后台启动 → http://127.0.0.1:3065/" || { echo "❌ 起不来，看日志：$LOG"; exit 1; }

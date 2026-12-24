@@ -252,10 +252,29 @@ schema 来源：`https://opencode.ai/config.json`（`$defs.Config.ProviderEncode
 ## 六、日常运维
 
 ```bash
-cd ~/a2abuild && ./start.sh status     # 看状态
-./start.sh log                          # 跟日志
-tail -30 ~/a2abuild/server.log          # 看最近 30 行
-curl -s http://127.0.0.1:3065/health    # 健康检查
+agent2api              # 启动（后台常驻，命令立刻返回，同一会话可继续用）
+agent2api -f           # 前台启动（占住终端，Ctrl+C 停）
+agent2api status       # 看状态
+agent2api stop         # 停止
+agent2api log          # 跟日志
+```
+
+`agent2api` / `start.sh` / `status-prompt.sh` 三个脚本的副本收在
+[`docs/fork/scripts/`](./scripts/) 里，换手机时按下面恢复：
+
+```bash
+# 1. 装依赖
+pkg install glibc-runner curl
+# 2. 程序目录（从 GitHub Release 下载 arm64 包解压到 ~/a2abuild，见第二节）
+mkdir -p ~/a2abuild && tar xzf agent2api-server-linux-arm64.tar.gz -C ~/a2abuild
+# 3. 还原脚本
+cd ~/"克隆仓库x/Agent2API"
+cp docs/fork/scripts/agent2api  $PREFIX/bin/agent2api && chmod +x $PREFIX/bin/agent2api
+cp docs/fork/scripts/start.sh   ~/a2abuild/start.sh
+cp docs/fork/scripts/status-prompt.sh ~/a2abuild/status-prompt.sh
+# 4. 提示符状态（~/.bashrc 末尾）
+echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
+# 5. 数据目录 ~/.agent2api 单独备份/拷贝（含账号凭据，勿入 git）
 ```
 
 | 事项 | 说明 |
