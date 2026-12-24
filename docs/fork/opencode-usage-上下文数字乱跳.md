@@ -1,9 +1,9 @@
-# OpenCode 底部「上下文」数字乱跳（20.7K → 600）—— 排查记录
+# OpenCode 底部「上下文」数字乱跳（20.7K → 600）—— 已定位并修复
 
-状态：**根因已定位到链路，最后一环（哪一行把 `cache_read` 写成与 `prompt` 同值）未钉死**。
-未改动任何代码。
+状态：**已修复**（2026-12-24）。根因在第三方插件 `agent2api-wasm-phanthy` 的 Anthropic → Chat 用量换算。
+网关侧（Agent2API 本体）无 bug、未改动。
 
-## 症状（用户 2026-12-24 反馈）
+## 症状
 
 OpenCode TUI 底部：
 
@@ -11,131 +11,119 @@ OpenCode TUI 底部：
 ⬝⬝⬝⬝⬝⬝⬝⬝ esc interrupt      20.7K (2%) · 100% cache
 ```
 
-- 显示的上下文量 **20.7K**，而实际请求体已经是 **100 万字节量级**（`~/.agent2api/debug/last-request.meta.txt`
-  记过一次 `661584B`、一次 `973538B`，messages 数 213～215）。
-- 过一会儿这个数字会**掉到 600 多**，像是"上下文被清零重算"。
+- 显示的上下文量只有几百～20.7K，而实际请求体已是 100 万字节量级（messages 数 200+）。
+- 过一会儿数字会掉到 600 多，像是「上下文被清零重算」。
 - `100% cache` 一直是 100%。
+- 网关「请求日志」页同样如此：每行 `↑335·↓170 / 缓存 335 (100.0%)`，即
+  `prompt_tokens == cache_read_tokens`，且只有几百。
 
-## 结论（一句话）
+## 根因
 
-网关回给 OpenCode 的 chat `usage` 里，**`prompt_tokens` 只等于上游 Anthropic 口径中
-"未命中缓存的那部分"**，而 `prompt_tokens_details.cached_tokens` 又被写成了和
-`prompt_tokens` 相同的值。于是：
+`agent2api-wasm-phanthy` 插件（v0.1.10，第三方社区插件，`signed: false`，
+仓库 `1720609125/phanthywork-agent2api`）在 `src/chat.rs` 里自己把上游
+`/v1/messages`（Anthropic 口径）的 SSE 转成 chat 帧，`usage_frame()` 写错了：
 
-- OpenCode 用它算上下文 → 只看到几百（`20.7K`、`600` 这种数字）
-- 再经 `usage.rs` 的 anthropic 换算公式 `input_tokens = prompt - cache_read - cache_creation`
-  → 两边相等相减，**`input_tokens` 恒为 0** → 底部"清零"跳动
+- Anthropic 的 `input_tokens` **不含**缓存读写，真实上下文 =
+  `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`
+- 插件直接把 `input_tokens` 当 `prompt_tokens` 全量，`cached_tokens` 又被
+  `clamp(0, prompt)` 截成同值
 
-## 证据链
+于是下游看到 `prompt == cached == 几百`；网关再按
+`protocol/usage.rs` 的 `anthropic()` 反算 `input_tokens = prompt - cache_read - cache_creation`
+恒得 0 → OpenCode 底部按 `input` 算上下文 → 0 / 几百 → 「乱跳」。
 
-### 1) 上游原始报文（`debug_traffic`，从 `~/.agent2api/agent2api.db` 导出）
+## 证据链（修复前）
 
-`content[0].usage` 的 `message_delta` 帧（抓包 `aedea8e0`，17:11:12）：
+### 1) 上游原始报文（`debug_traffic`，`/v1/messages`）
+
+`message_start` 帧 `input_tokens: 79478`（占位，`cache_read: 0`），
+`message_delta` 帧才是真实读数：
 
 ```json
-{"input_tokens": 366, "cache_read_input_tokens": 199936, "output_tokens": 1781,
- "billing_usage": {"openai_usage": {
-     "prompt_tokens": 200302, "cached_tokens": 199936, "completion_tokens": 1781,
-     "total_tokens": 202083, "semantic": "openai", "source": "oai_chat"}}}
+{"type":"message_delta","usage":{
+  "billing_usage":{"openai_usage":{
+    "prompt_tokens":73071,"prompt_tokens_details":{"cached_tokens":72320},
+    "completion_tokens":531,"total_tokens":73602}},
+  "input_tokens":751,"cache_read_input_tokens":72320,
+  "cache_creation_input_tokens":0,"output_tokens":531}}
 ```
 
-Anthropic 口径：`input_tokens` **不含**缓存，真实上下文 = `366 + 199936 = 200302`。
-上游自己也在 `billing_usage.openai_usage.prompt_tokens` 给了全量 200302。
+多条对照（`message_delta` 帧）：
 
-同一响应的 `message_start` 帧里 `input_tokens` 是另一个数（该条抓包是 211131），
-说明两帧是互补上报，需要按字段吸收（`anthropic_outbound.rs:750` 的 `absorb_usage` 已按此实现）。
-
-多条对照（按 `upstream_request_id` 精确匹配到 `requests` 表）：
-
-| 抓包 | 时间 | 上游 delta `input_tokens` | 上游 delta `cache_read` | 网关 DB `prompt_tokens` | 网关 DB `cache_read_tokens` |
+| 抓包 | 时间 | delta `input_tokens` | delta `cache_read` | 真实上下文 | 修复前网关 DB `prompt` / `cache_read` |
 |---|---|---|---|---|---|
-| aedea8e0 | 17:11:12 | 366 | 199936 | 366 | **366** |
-| d9872dbd | 17:08:53 | 1274 | 195584 | 1274 | **1274** |
-| 63e079e2 | 17:29:43 | 521 | 208000 | 521 | **521** |
+| aedea8e0 | 17:11:12 | 366 | 199936 | 200302 | 366 / **366** |
+| d9872dbd | 17:08:53 | 1274 | 195584 | 196858 | 1274 / **1274** |
+| 63e079e2 | 17:29:43 | 521 | 208000 | 208521 | 521 / **521** |
+| c066ab53 | 18:25:07 | 751 | 72320 | 73071 | 751 / **751** |
 
-→ **DB 的 `prompt` 等于上游 `input_tokens`（未命中部分），`cache_read` 被写成了同值。**
-
-### 2) 下游实际发出的帧（`request_raw.response_body`）
-
-```
-17:29:43  {"usage":{"completion_tokens":73,"prompt_tokens":521,
-                    "prompt_tokens_details":{"cached_tokens":521},"total_tokens":594}}
-17:38:01  {"usage":{"completion_tokens":339,"prompt_tokens":644,
-                    "prompt_tokens_details":{"cached_tokens":644},...}}
-```
-
-`cached_tokens == prompt_tokens`，且都只有几百 —— 客户端看到的就是这个。
-
-### 3) OpenCode 侧落库（`~/.local/share/opencode/opencode.db`，`session_message.type='assistant'`）
+### 2) 修复前下游实际发出的帧（`request_raw.response_body`）
 
 ```
-seq 940  {"input": 0, "output": 1467, "cache": {"read": 550}}
-seq 953  {"input": 0, "output": 4038, "cache": {"read": 833}}
-seq 969  {"input": 0, "output": 2439, "cache": {"read": 1252}}
-seq 989  {"input": 0, "output": 2170, "cache": {"read": 987}}
+{"usage":{"completion_tokens":531,"prompt_tokens":751,
+          "prompt_tokens_details":{"cached_tokens":751},"total_tokens":1282}}
 ```
 
-- `input` **恒为 0**；只有 `cache.read` 有值，而且值就是上面那些几百的数。
-- 统计：用 `agent2api-*` 这个 provider 的两个会话，79 条里只有 2 条 `input > 0`，
-  76 条里只有 3 条 —— 而用 `local` provider 的会话 16505 条**全部** `input > 0`（最大 83 万）。
-  → **问题只出在走 phanthy 这条线上**，不是 OpenCode 本身。
+### 3) OpenCode 侧落库（`opencode.db`，`session_message.type='assistant'`）
 
-### 4) 换算公式（`desktop-tauri/src-tauri/server/src/server/core/protocol/usage.rs:113-123`）
-
-```rust
-pub fn anthropic(&self) -> Value {
-    let cache_read = self.cache_read.unwrap_or(0);
-    let cache_creation = self.cache_creation.unwrap_or(0);
-    json!({
-        "input_tokens": self.prompt.unwrap_or(0)
-            .saturating_sub(cache_read).saturating_sub(cache_creation).max(0),
-        ...
-    })
-}
+```
+{"input": 0, "output": 1467, "cache": {"read": 550}}
+{"input": 0, "output": 4038, "cache": {"read": 833}}
 ```
 
-因为 `prompt == cache_read`，`prompt - cache_read == 0` → **`input_tokens` 恒为 0**
-→ OpenCode 底部按 `input` 算上下文，于是显示 0 / 几百，再"重置"。
+`input` 恒为 0，只有 `cache.read` 是几百的错值。
 
-## 尚未钉死的一环
+### 4) 为什么不是网关的协议转换器
 
-`cache_read_input_tokens: 199936` 是在哪一步变成 `366` 的，还没定位到确切代码行：
+网关自带的 `protocol/anthropic_outbound.rs` 的 `complete()` 写法是对的
+（`prompt = input + cache_read + cache_creation`，还会带 `cache_creation_input_tokens` /
+`magpie_cache_unknown` 字段）。而实际下发的 chat 帧里没有这些字段、且走的是
+「会话式转发」→ `plugin_host/stream.rs` 直接读插件吐出的 `chunk.usage`，
+说明帧是插件自己拼的（`phanthy.wasm` 里也含 `chat.completion.chunk` 等字符串）。
 
-- 候选 A：**`agent2api-wasm-phanthy` 0.1.10 插件**（第三方社区插件，`signed: false`，
-  仓库 `1720609125/phanthywork-agent2api`）在 wasm 内把 Anthropic 响应转成 chat 帧时，
-  把 `prompt_tokens` 填成未命中部分、`cached_tokens` 又填成同一个值。
-  依据：`phanthy.wasm` 里**没有** `protocol.open/push`（不走网关的协议转换器），
-  但有 `chat.completion.chunk` / `prompt_tokens` / `prompt_tokens_details` / `cached_tokens` /
-  `cache_read_input_tokens` 这些字符串 → 响应是**插件自己拼的**。
-- 候选 B：网关侧 `plugin_host/stream.rs:168`（`chunk.get("usage")` → `telemetry.report_usage`）
-  到 `upstream/usage.rs` 的别名提取（`PROMPT_KEYS` / `CACHE_READ_KEYS` / `preferred_count`
-  "取第一个正数"）把嵌套与顶层两项取串了。
+## 修复
 
-要区分 A/B，只需一眼：插件吐出的那个 chat 帧的 `usage` 原样长什么样。
-（本轮把这件事拖太久，用户叫停。）
+插件 `1720609125/phanthywork-agent2api` fork 到 `zzgs219G/phanthywork-agent2api`，
+版本 0.1.10 → **0.1.11**：
 
-## 相关文件（都在 `~/克隆仓库x/Agent2API/desktop-tauri/src-tauri/`）
+- `src/chat.rs`：新增 `anthropic_usage_frame()`，`message_start` / `message_delta`
+  两帧共用；`prompt = input + cache_read + cache_creation`，`cached_tokens = cache_read`
+- 单测 3 个（含线上实测 751 + 72320 = 73071）、mock / E2E 改为带缓存命中的 Anthropic
+  usage 形态并加断言
+- fork Release：<https://github.com/zzgs219G/phanthywork-agent2api/releases/tag/v0.1.11>
+  （附件 `agent2api-wasm-phanthy-0.1.11-wasm32-unknown-unknown.zip`，sha256 `3d516397…0a910`）
+- 上游 PR：<https://github.com/1720609125/phanthywork-agent2api/pull/4>
 
-| 文件 | 作用 |
-|---|---|
-| `server/src/server/core/protocol/anthropic_outbound.rs:750` | 上游 Anthropic SSE → chat 帧；`absorb_usage` 按字段吸收两帧 usage |
-| `server/src/server/core/protocol/anthropic_outbound.rs:799` | `prompt_tokens = input + cache_read + cache_creation`（这里是**对**的） |
-| `server/src/server/core/protocol/usage.rs:113` | `anthropic()` 反算 `input_tokens`（`prompt == cache_read` 时得 0） |
-| `server/src/server/core/plugin_host/stream.rs:168` | 插件流里读 `usage` → `telemetry.report_usage` |
-| `server/src/server/core/upstream/usage.rs:111` | `extract_usage` → `TokenUsage::from_chat`，别名表在 `usage.rs:5-20` |
+本机安装：面板「插件 → 安装本地插件」选 zip，或 `POST /api/plugins/install`。
+
+### 修复后实测（同一网关，插件 0.1.11）
+
+```
+18:39:31  prompt=195730  cache_read=195456  completion=96
+18:39:34  prompt=196023  cache_read=187648  completion=120
+```
+
+下游帧：
+
+```json
+{"usage":{"completion_tokens":120,"prompt_tokens":196023,
+          "prompt_tokens_details":{"cached_tokens":187648},"total_tokens":196143}}
+```
+
+请求日志页恢复真实上下文量与命中率，OpenCode 底部数字正常。
+
+## 换手机 / 重装时
+
+不要从社区源装 0.1.10（仍是坏版本），用 fork Release 的 0.1.11 zip；
+若上游合并了 PR #4 并发了新版本，再切回官方源即可。
 
 ## 排查时用的方法（可复用）
 
-- 打开调试抓包：`PUT /api/debug {"debugMode":true}`（面板令牌见 `kv.panelAccessSessions`）→
-  上游原始报文进 `debug_traffic` 表，**含 `message_delta` 帧**（关键）。
+- 打开调试抓包：`PUT /api/debug {"debugMode":true}` → 上游原始报文进
+  `debug_traffic` 表（含 `message_delta` 帧）。排查完记得关掉并清表。
 - 下游实际发出的字节在 `request_raw.response_body`。
-- OpenCode 自己的用量在 `~/.local/share/opencode/opencode.db` 的 `session_message` 表
-  （`type='assistant'` 的 `data.tokens`）。
-- 三方按 `requests.upstream_request_id`（`x-request-id: xxx`）精确对齐，不要按时间戳配
-  （并发请求会配错）。
-
-## 收尾提醒
-
-- 本轮**没有改任何代码**；调试模式（`debugMode`）目前是**开着**的，`debug_traffic`
-  里已积了一批含真实对话内容的上游报文 —— 排查完记得关掉并清表。
-- 临时面板令牌 `usage-probe` 还在 `kv.panelAccessSessions` 里，排查完要删并重启网关。
+- OpenCode 自己的用量在 `~/.local/share/opencode/opencode.db` 的 `session_message` 表。
+- 三方按 `requests.upstream_request_id` 精确对齐，不要按时间戳配（并发会配错）。
+- 本机 wasm 交叉编译环境（Termux 无 wasm32 std）：`~/tmp_ai/phanthy-build/`
+  （官方 glibc rustc 1.100.1 + aarch64/wasm32 std + Termux clang 包装器），
+  源码 `~/tmp_ai/phanthywork-agent2api/`。

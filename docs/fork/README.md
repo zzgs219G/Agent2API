@@ -9,8 +9,7 @@
 |---|---|
 | [termux-deploy.md](./termux-deploy.md) | 在 Android/Termux 上跑这个网关的完整笔记（含 plugins CDN 补丁、OpenCode v2 适配、账号导入格式差异、换机恢复步骤） |
 | [scripts/](./scripts/) | Termux 启动脚本副本：`agent2api`（默认后台常驻，`-f` 前台）、`start.sh`、`status-prompt.sh` |
-| [opencode-usage-上下文数字乱跳.md](./opencode-usage-上下文数字乱跳.md) | **未解决**：OpenCode 底部上下文只显示 20.7K / 几百（实际已 20 万）的排查记录与证据链 |
-| [日志.md](./日志.md) | 上述问题发生时 TUI 的现场截图文本（`20.7K (2%) · 100% cache`） |
+| [opencode-usage-上下文数字乱跳.md](./opencode-usage-上下文数字乱跳.md) | **已修复**：OpenCode 底部上下文只显示几百 / `prompt == cached` 的根因（phanthy 插件 0.1.10 用量换算）与修复、实测对照 |
 
 ## 这个 fork 相对上游的改动
 
@@ -20,6 +19,7 @@
 | OpenCode v2 配置格式 | `providers` / `settings` / `package` / `capabilities` 两代都认，按原配置格式写回 |
 | `.github/workflows/build-server-arm64.yml` | 自用云构建：只编 `aarch64-unknown-linux-gnu` 的 `agent2api-server`，产出挂 Artifact |
 | 本目录 `docs/fork/` | fork 自用文档 |
+| phanthy 插件修复合集 | 不走本仓库：fork `zzgs219G/phanthywork-agent2api` v0.1.11（修 Anthropic 用量换算），上游 PR `1720609125/phanthywork-agent2api#4` |
 
 ## 发版
 

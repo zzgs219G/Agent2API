@@ -170,7 +170,7 @@ tar xzf agent2api-server-linux-arm64.tar.gz
 
 ---
 
-## 四、补丁二（待办）：OpenCode v2 配置格式
+## 四、补丁二（已完成）：OpenCode v2 配置格式
 
 ### 现象
 
@@ -202,18 +202,11 @@ tar xzf agent2api-server-linux-arm64.tar.gz
 
 schema 来源：`https://opencode.ai/config.json`（`$defs.Config.ProviderEncoded` / `Config.ModelEncoded`）
 
-### 要做的事
+### 处理结果（已完成）
 
-1. `opencode.rs` 的 `supported()` 不再见 `providers` 就拒，改成按顶层字段分支：有 `providers` 走 v2，有 `provider` 走 v1
-2. `read()` / `write()` 两套字段映射
-3. `paths.rs:517` 那个 version >= 2 → unsupported 的判断去掉
-4. 加单测（v1 / v2 各一份样本）
-5. 云构建 → 替换 → 重启
-
-### 中间方案（未验证）
-
-把 `~/.config/opencode/opencode.jsonc` 改回 v1 格式让 Agent2API 能读。
-但 opencode v2.6.6 认不认 v1 格式**还没实测**，改前必须先备份。
+`opencode.rs` 已按顶层字段分支：有 `providers` 走 v2、有 `provider` 走 v1，两代字段都认、按原格式写回
+（提交 `168fd03f`、`c35e4dc7`、`3af07fb7`）；`paths.rs` 不再因 version >= 2 标 unsupported。
+本机 `~/.config/opencode/opencode.jsonc` 已是 v2 格式（`providers` / `settings` / `package`），无需改回 v1。
 
 ---
 
@@ -299,24 +292,32 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 | 端口 3065 被占 | 已有一个实例在跑 | `./start.sh status` |
 | `[Docs] 同步失败 429` / `EasyClash 出口不可用` | 无害告警 | 忽略 |
 | 日志里 `Wasm 资源池初始化失败` | Termux 内存映射限制 | 自动降级为按需分配，插件照常工作 |
+| `Refresh token is invalid or expired.` | 该账号 refresh_token 失效（上游 400） | 面板里重新授权 / 重新粘贴 refresh_token，或禁用该账号 |
+| 请求日志 `prompt == 缓存` 且只有几百 token | 插件 0.1.10 用量换算 bug | 装 fork Release 的 phanthy 0.1.11，见 `opencode-usage-上下文数字乱跳.md` |
 
 ---
 
-## 八、当前状态（2026-12-24）
+## 八、当前状态（2026-12-24 晚更新）
 
 | 项 | 值 |
 |---|---|
-| 网关版本 | v3.7.5（main = 上游最新）+ CDN 补丁 |
-| 代码分支 | `feat/plugin-cdn-download`（已推 fork） |
-| 运行目录 | `~/a2abuild/` |
-| 已装插件 | `agent2api-wasm-workbuddy` v0.1.8（官方签名） |
+| 网关版本 | v3.7.5（main = 上游最新）+ CDN 补丁 + OpenCode v2 适配（均已合入 `main`） |
+| 运行目录 | `~/a2abuild/`（启动：`agent2api`，后台常驻；`agent2api -f` 前台） |
 | 数据目录 | `~/.agent2api/` |
+| 已装插件 | `agent2api-wasm-workbuddy` 0.1.9、`agent2api-wasm-workbuddy-intl` 0.1.9（官方签名）；`agent2api-wasm-phanthy` **0.1.11**（本地安装，fork 自 `1720609125/phanthywork-agent2api`，修 Anthropic 用量换算，见 `opencode-usage-上下文数字乱跳.md`） |
 | 局域网 IP | `192.168.1.5` |
+| 调试抓包 | `debugMode` 开着时上游报文进 `debug_traffic`（含对话正文），排查完要关并清表 |
+
+### 已知异常账号
+
+- Phanthy `+86 192****8412`（`phanthy-account-6eb3b9…`）：**refresh_token 失效**
+  （上游返回 HTTP 400 `Refresh token is invalid or expired.`），10:59 自动刷新失败后已在面板禁用，
+  需要在面板里重新粘贴 refresh_token 或重新授权；不是网关 bug。
 
 ### 未决事项
 
-1. `feat/plugin-cdn-download` 要不要合进 `main`
-2. 要不要给上游提 PR（429 是普遍问题）
-3. OpenCode v2 适配（第四节）
-4. 10 个账号的批量导入（第五节）
-5. 开机自启 / 防杀后台
+1. ~~`feat/plugin-cdn-download` 要不要合进 `main`~~（已合入）
+2. ~~OpenCode v2 适配~~（已完成）
+3. ~~10 个账号的批量导入~~（已完成，WorkBuddy 8 + intl 1 + Phanthy 3）
+4. 开机自启 / 防杀后台（`termux-wake-lock`）
+5. Phanthy 0.1.11 上游 PR（#4）合并后可切回社区源
