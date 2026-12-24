@@ -74,7 +74,7 @@ pub const CLIENTS: &[ClientDef] = &[
         icon: "opencode.svg", icon_full: true, format: ConfigFormat::Jsonc, binaries: &["opencode"],
         behavior: "providers", protocols: &["openai_chat", "responses", "anthropic"], writable: true, gateway: true,
         models: true, effort: true, default_model: true, toggle: false, env_key: true,
-        needs_restart: true, note: "适配 v1 provider 配置；提供商可并存，默认模型只在应用为默认时改变。v2 providers 格式暂不写入。",
+        needs_restart: true, note: "同时适配 v1 provider 与 v2 providers 配置（按原配置的格式写回）；提供商可并存，默认模型只在应用为默认时改变。",
         docs: "https://opencode.ai/docs/config/",
     },
     ClientDef {
