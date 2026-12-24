@@ -8,6 +8,8 @@
 | 文件 | 内容 |
 |---|---|
 | [termux-deploy.md](./termux-deploy.md) | 在 Android/Termux 上跑这个网关的完整笔记（含 plugins CDN 补丁、OpenCode v2 适配、账号导入格式差异） |
+| [opencode-usage-上下文数字乱跳.md](./opencode-usage-上下文数字乱跳.md) | **未解决**：OpenCode 底部上下文只显示 20.7K / 几百（实际已 20 万）的排查记录与证据链 |
+| [日志.md](./日志.md) | 上述问题发生时 TUI 的现场截图文本（`20.7K (2%) · 100% cache`） |
 
 ## 这个 fork 相对上游的改动
 
