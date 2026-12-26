@@ -299,12 +299,13 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 
 ---
 
-## 八、当前状态（2026-12-26 更新）
+## 八、当前状态（2026-12-26 22:20 更新）
 
 | 项 | 值 |
 |---|---|
-| 网关版本 | 运行中 v3.7.5（基于上游 `97014f7f`）+ CDN 补丁 + OpenCode v2 适配（均已合入 fork `main`） |
-| 上游更新 | 2026-12-26 查：上游 `main` 已到 `50281f8c`（9 个新提交，含 `fbeb874f` 统一未确认续期错误处理、表格/滚动条 UI、后台请求优化）；**fork 尚未合并上游**（ahead 9 / behind 9） |
+| 网关版本 | 运行中 **v3.7.6**（上游 `da471ecf` 已合入 fork `main`，merge `1f75c48f`；自编 arm64 包 22:18 部署生效）+ CDN 补丁 + OpenCode v2 适配 + 云签名构建 workflow |
+| 上游更新 | 3.7.6 已合并（8 个提交：后台模型测试、账号网页抓取、积分过期拆分、通用插件宿主能力、macOS/Windows 修复等）；3.7.5（`50281f8c`，merge `842af5d2`）也已合并并部署过 |
+| 云同步 | 2026-12-26 17:27 切换到 **Cloudflare R2**（S3 兼容，桶 `cloud-r2`，区域 `auto`），自动同步开启、间隔 **60 分钟**；首次上传成功（2,656,855 字节，14 账号）。原坚果云 WebDAV 配置保留未启用；WebDAV 流量 bug 见 `cloud-sync-流量排查.md` |
 | 运行目录 | `~/a2abuild/`（启动：`agent2api`，后台常驻；`agent2api -f` 前台） |
 | 数据目录 | `~/.agent2api/` |
 | 已装插件 | `agent2api-wasm-workbuddy` 0.1.9、`agent2api-wasm-workbuddy-intl` 0.1.9（官方签名）；`agent2api-wasm-phanthy` **0.1.12**（本地安装，fork 自 `1720609125/phanthywork-agent2api`：0.1.11 修 Anthropic 用量换算，0.1.12 加 refresh_guard 续期防护）；社区插件 dashscope 0.5.0、astudio 0.1.5、alysis 0.4.1 |
@@ -318,7 +319,8 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 
 ### 未决事项
 
-1. 合并上游 `50281f8c`（9 个提交，含 `fbeb874f`）到 fork `main`，再走云构建出新 server 包（合并前注意 CDN 补丁 / OpenCode v2 适配的冲突）
+1. 修云同步快照范围：把 `account_limiter_events` / `api_key_usage_events` 从 `SYNCED_TABLES` 移除并调大默认间隔（见 `cloud-sync-流量排查.md`）
 2. 开机自启 / 防杀后台（`termux-wake-lock`）
 3. Phanthy 0.1.11 的用量修复 PR（#4）是否被上游合并；0.1.12 未提上游 PR
 4. 是否把 `docs/fork/scripts/` 和本地 `~/a2abuild` 保持同步（当前一致）
+5. 关注 `rust-tests`（run `51958522575`）最终结论（构建与前端校验已通过）

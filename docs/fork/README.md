@@ -11,6 +11,7 @@
 | [scripts/](./scripts/) | Termux 启动脚本副本：`agent2api`（默认后台常驻，`-f` 前台）、`start.sh`、`status-prompt.sh` |
 | [opencode-usage-上下文数字乱跳.md](./opencode-usage-上下文数字乱跳.md) | **已修复**：OpenCode 底部上下文只显示几百 / `prompt == cached` 的根因（phanthy 插件 0.1.10 用量换算）与修复、实测对照 |
 | [phanthy-刷新掉线-排查.md](./phanthy-刷新掉线-排查.md) | **已加固**：refresh_token 轮换丢票导致账号 400 `invalid_grant` 的排查、插件 0.1.12 的 refresh_guard 防护 |
+| [cloud-sync-流量排查.md](./cloud-sync-流量排查.md) | **已定位（待修代码）**：WebDAV 两天吃掉坚果云 1GB 上传流量的根因（每 5 分钟整份重传 2.5MB 快照，两张请求流水表占 80%），现改用 R2 + 60 分钟间隔规避 |
 
 ## 这个 fork 相对上游的改动
 
@@ -21,7 +22,7 @@
 | `.github/workflows/build-server-arm64.yml` | 自用云构建：只编 `aarch64-unknown-linux-gnu` 的 `agent2api-server`，产出挂 Artifact |
 | 本目录 `docs/fork/` | fork 自用文档 |
 | phanthy 插件修复合集 | 不走本仓库：fork `zzgs219G/phanthywork-agent2api` **v0.1.12**（0.1.11 修 Anthropic 用量换算，PR `1720609125/phanthywork-agent2api#4`；0.1.12 加 refresh_guard 防护续期丢票，**未提上游 PR**） |
-| 与上游关系 | 2026-12-26 查：上游 `main` 已到 `50281f8c`（9 个新提交：UI 列宽/冻结列/滚动条、后台请求优化、`fbeb874f` 统一未确认续期错误处理等）；本 fork `main` = 上游旧基线 `97014f7f` + 9 个 fork 提交（CDN 补丁 / OpenCode v2 / docs/fork），**尚未合并上游** |
+| 与上游关系 | 2026-12-26 已合入上游到 v3.7.6：先合 `50281f8c`（3.7.5，merge `842af5d2`），再合 `da471ecf`（3.7.6，merge `1f75c48f`，含后台模型测试、账号网页抓取、积分过期拆分、通用插件宿主能力等 8 个提交）；fork 独有改动（CDN 补丁 / OpenCode v2 / 云构建 workflow / docs/fork）保持无冲突 |
 
 ## 发版
 
