@@ -323,4 +323,3 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 2. 开机自启 / 防杀后台（`termux-wake-lock`）
 3. Phanthy 0.1.11 的用量修复 PR（#4）是否被上游合并；0.1.12 未提上游 PR
 4. 是否把 `docs/fork/scripts/` 和本地 `~/a2abuild` 保持同步（当前一致）
-5. 关注 `rust-tests`（run `51958522575`）最终结论（构建与前端校验已通过）
