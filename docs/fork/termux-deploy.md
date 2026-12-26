@@ -293,31 +293,32 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 | `[Docs] 同步失败 429` / `EasyClash 出口不可用` | 无害告警 | 忽略 |
 | 日志里 `Wasm 资源池初始化失败` | Termux 内存映射限制 | 自动降级为按需分配，插件照常工作 |
 | `Refresh token is invalid or expired.` | 该账号 refresh_token 失效（上游 400） | 面板里重新授权 / 重新粘贴 refresh_token，或禁用该账号 |
-| 请求日志 `prompt == 缓存` 且只有几百 token | 插件 0.1.10 用量换算 bug | 装 fork Release 的 phanthy 0.1.11，见 `opencode-usage-上下文数字乱跳.md` |
+| 请求日志 `prompt == 缓存` 且只有几百 token | 插件 0.1.10 用量换算 bug | 装 fork Release 的 phanthy 0.1.11+（当前 0.1.12），见 `opencode-usage-上下文数字乱跳.md` |
+| `refresh_result_unconfirmed` / 上次续期结果尚未确认 | 刷新响应丢失，旧票可能已被轮换 | 不要反复重试，重新登录该账号；插件 0.1.12 起不再重复消耗旧票，见 `phanthy-刷新掉线-排查.md` |
+| 代理测试报 `google.com/generate_204` Connection reset | 本机网络访问不了 Google（默认测试网址） | 面板「网络代理 → 设置」把测试网址改成 `https://www.gstatic.com/generate_204` |
 
 ---
 
-## 八、当前状态（2026-12-24 晚更新）
+## 八、当前状态（2026-12-26 更新）
 
 | 项 | 值 |
 |---|---|
-| 网关版本 | v3.7.5（main = 上游最新）+ CDN 补丁 + OpenCode v2 适配（均已合入 `main`） |
+| 网关版本 | 运行中 v3.7.5（基于上游 `97014f7f`）+ CDN 补丁 + OpenCode v2 适配（均已合入 fork `main`） |
+| 上游更新 | 2026-12-26 查：上游 `main` 已到 `50281f8c`（9 个新提交，含 `fbeb874f` 统一未确认续期错误处理、表格/滚动条 UI、后台请求优化）；**fork 尚未合并上游**（ahead 9 / behind 9） |
 | 运行目录 | `~/a2abuild/`（启动：`agent2api`，后台常驻；`agent2api -f` 前台） |
 | 数据目录 | `~/.agent2api/` |
-| 已装插件 | `agent2api-wasm-workbuddy` 0.1.9、`agent2api-wasm-workbuddy-intl` 0.1.9（官方签名）；`agent2api-wasm-phanthy` **0.1.11**（本地安装，fork 自 `1720609125/phanthywork-agent2api`，修 Anthropic 用量换算，见 `opencode-usage-上下文数字乱跳.md`） |
+| 已装插件 | `agent2api-wasm-workbuddy` 0.1.9、`agent2api-wasm-workbuddy-intl` 0.1.9（官方签名）；`agent2api-wasm-phanthy` **0.1.12**（本地安装，fork 自 `1720609125/phanthywork-agent2api`：0.1.11 修 Anthropic 用量换算，0.1.12 加 refresh_guard 续期防护）；社区插件 dashscope 0.5.0、astudio 0.1.5、alysis 0.4.1 |
 | 局域网 IP | `192.168.1.5` |
 | 调试抓包 | `debugMode` 开着时上游报文进 `debug_traffic`（含对话正文），排查完要关并清表 |
 
-### 已知异常账号
+### 账号状态
 
-- Phanthy `+86 192****8412`（`phanthy-account-6eb3b9…`）：**refresh_token 失效**
-  （上游返回 HTTP 400 `Refresh token is invalid or expired.`），10:59 自动刷新失败后已在面板禁用，
-  需要在面板里重新粘贴 refresh_token 或重新授权；不是网关 bug。
+- Phanthy 三个账号（`6eb3b9…` / `226795…` / `1e6989…`）：**2026-12-25 23:23 被用户在面板批量禁用**（日志：`批量修改 3 个账号（启用状态 → 禁用）`）。凭证本身正常，仍在每 20 分钟自动刷新成功；12-26 的流量走 `workbuddy-intl`。
+- 2026-12-24 的掉线事故：`+86 192****8412` 因 refresh_token 轮换丢票失效，重新登录后恢复（详见 `phanthy-刷新掉线-排查.md`）。
 
 ### 未决事项
 
-1. ~~`feat/plugin-cdn-download` 要不要合进 `main`~~（已合入）
-2. ~~OpenCode v2 适配~~（已完成）
-3. ~~10 个账号的批量导入~~（已完成，WorkBuddy 8 + intl 1 + Phanthy 3）
-4. 开机自启 / 防杀后台（`termux-wake-lock`）
-5. Phanthy 0.1.11 上游 PR（#4）合并后可切回社区源
+1. 合并上游 `50281f8c`（9 个提交，含 `fbeb874f`）到 fork `main`，再走云构建出新 server 包（合并前注意 CDN 补丁 / OpenCode v2 适配的冲突）
+2. 开机自启 / 防杀后台（`termux-wake-lock`）
+3. Phanthy 0.1.11 的用量修复 PR（#4）是否被上游合并；0.1.12 未提上游 PR
+4. 是否把 `docs/fork/scripts/` 和本地 `~/a2abuild` 保持同步（当前一致）
