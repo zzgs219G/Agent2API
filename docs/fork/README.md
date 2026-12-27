@@ -22,7 +22,7 @@
 | `.github/workflows/build-server-arm64.yml` | 自用云构建：只编 `aarch64-unknown-linux-gnu` 的 `agent2api-server`，产出挂 Artifact |
 | 本目录 `docs/fork/` | fork 自用文档 |
 | phanthy 插件修复合集 | 不走本仓库：fork `zzgs219G/phanthywork-agent2api` **v0.1.12**（0.1.11 修 Anthropic 用量换算，PR `1720609125/phanthywork-agent2api#4`；0.1.12 加 refresh_guard 防护续期丢票，**未提上游 PR**） |
-| 与上游关系 | 2026-12-26 已合入上游到 v3.7.6：先合 `50281f8c`（3.7.5，merge `842af5d2`），再合 `da471ecf`（3.7.6，merge `1f75c48f`，含后台模型测试、账号网页抓取、积分过期拆分、通用插件宿主能力等 8 个提交）；fork 独有改动（CDN 补丁 / OpenCode v2 / 云构建 workflow / docs/fork）保持无冲突 |
+| 与上游关系 | 2026-12-27 已合入上游到 **v3.7.7**（`ea45a84f`，merge `d3e666ed`，含语音转写、全局 IP 白名单、Antigravity 多开、插件版本预检、WorkBuddy 单账号换号容错等）；此前 3.7.6（`da471ecf`，merge `1f75c48f`）、3.7.5（`50281f8c`，merge `842af5d2`）均已合并部署；fork 独有改动（CDN 补丁 / OpenCode v2 / 云构建 workflow / docs/fork）保持无冲突。注：2026-12-27 起 GitHub Actions 对本仓库报 `Actions has been disabled for this repository`，3.7.7 改为 Termux 本地交叉编译部署 |
 
 ## 发版
 

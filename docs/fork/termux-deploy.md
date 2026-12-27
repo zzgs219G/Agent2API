@@ -299,16 +299,16 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 
 ---
 
-## 八、当前状态（2026-12-26 22:20 更新）
+## 八、当前状态（2026-12-27 18:40 更新）
 
 | 项 | 值 |
 |---|---|
-| 网关版本 | 运行中 **v3.7.6**（上游 `da471ecf` 已合入 fork `main`，merge `1f75c48f`；自编 arm64 包 22:18 部署生效）+ CDN 补丁 + OpenCode v2 适配 + 云签名构建 workflow |
-| 上游更新 | 3.7.6 已合并（8 个提交：后台模型测试、账号网页抓取、积分过期拆分、通用插件宿主能力、macOS/Windows 修复等）；3.7.5（`50281f8c`，merge `842af5d2`）也已合并并部署过 |
-| 云同步 | 2026-12-26 17:27 切换到 **Cloudflare R2**（S3 兼容，桶 `cloud-r2`，区域 `auto`），自动同步开启、间隔 **60 分钟**；首次上传成功（2,656,855 字节，14 账号）。原坚果云 WebDAV 配置保留未启用；WebDAV 流量 bug 见 `cloud-sync-流量排查.md` |
+| 网关版本 | 运行中 **v3.7.7**（上游 `ea45a84f` 已合入 fork `main`，merge `d3e666ed`；2026-12-27 18:37 Termux 本地交叉编译部署生效）+ CDN 补丁 + OpenCode v2 适配 + 云构建 workflow |
+| 上游更新 | 3.7.7 已合并（9 个提交：语音转写 `/v1/audio/transcriptions`、全局 IP 白名单、Antigravity 桌面端独立多开、插件版本兼容预检、WorkBuddy 国内版单账号换号容错等）；3.7.6 / 3.7.5 此前已合并部署。注意：3.7.7 起「管理员登录开启后默认关闭 API Key 访问普通管理接口」，用 API Key 调管理接口会返回 `api_key_management_disabled`，需在「设置 → 安全 → 管理接口访问控制」开启（面板网页登录不受影响） |
+| 云同步 | 2026-12-26 17:27 切换到 **Cloudflare R2**（S3 兼容，桶 `cloud-r2`，区域 `auto`），自动同步开启、间隔 **60 分钟**；原坚果云 WebDAV 配置保留未启用；WebDAV 流量 bug 见 `cloud-sync-流量排查.md` |
 | 运行目录 | `~/a2abuild/`（启动：`agent2api`，后台常驻；`agent2api -f` 前台） |
 | 数据目录 | `~/.agent2api/` |
-| 已装插件 | `agent2api-wasm-workbuddy` 0.1.9、`agent2api-wasm-workbuddy-intl` 0.1.9（官方签名）；`agent2api-wasm-phanthy` **0.1.12**（本地安装，fork 自 `1720609125/phanthywork-agent2api`：0.1.11 修 Anthropic 用量换算，0.1.12 加 refresh_guard 续期防护）；社区插件 dashscope 0.5.0、astudio 0.1.5、alysis 0.4.1 |
+| 已装插件 | `agent2api-wasm-workbuddy` **0.1.10**、`agent2api-wasm-workbuddy-intl` **0.1.10**、`agent2api-wasm-raccoon` **0.1.11**、`scnet-agent2api` **0.1.12**（官方签名）；`agent2api-wasm-phanthy` **0.1.12**（本地安装，fork 自 `1720609125/phanthywork-agent2api`：0.1.11 修 Anthropic 用量换算，0.1.12 加 refresh_guard 续期防护）；社区插件 dashscope 0.5.0、astudio 0.1.5、alysis 0.4.1 |
 | 局域网 IP | `192.168.1.5` |
 | 调试抓包 | `debugMode` 开着时上游报文进 `debug_traffic`（含对话正文），排查完要关并清表 |
 
@@ -323,3 +323,12 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 2. 开机自启 / 防杀后台（`termux-wake-lock`）
 3. Phanthy 0.1.11 的用量修复 PR（#4）是否被上游合并；0.1.12 未提上游 PR
 4. 是否把 `docs/fork/scripts/` 和本地 `~/a2abuild` 保持同步（当前一致）
+5. GitHub Actions 被禁用（`Actions has been disabled for this repository`，仓库 `actions/permissions` 显示 enabled=true、其它仓库正常，疑似 GitHub 平台限制，待用户查 GitHub 邮箱/设置）；恢复前升级用本地编译
+6. WorkBuddy 国内版 401/12153 批量掉号（上游 Issue #1156 OPEN，无官方修复；3.7.7 的单账号换号容错不解决吊销）
+
+### 本地编译（GitHub Actions 不可用时的替代，2026-12-27 实测 10 分钟）
+
+- 安装 `gcc-glibc`（Termux `glibc` 仓库；需同时装 `libmpc-glibc`/`libmpfr-glibc`/`libisl-glibc`，本次因 apt 镜像同步失败改为手动下 deb `dpkg -i`）
+- 下载官方 Rust 1.100.1 glibc 工具链（`rustc`/`cargo`/`rust-std` 的 `aarch64-unknown-linux-gnu` 包，rsproxy 镜像），解到 `~/tmp_ai/a2a-377/toolchain/official`
+- 关键坑：`glibc-runner` 脚本会把参数拼成一行 `bash -c` 导致 cargo 的 `--check-cfg=cfg(feature,values(...))` 被拆坏 → 包装脚本直接 exec `/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1 --library-path ...`；`ar`/`ranlib` 用 glibc 的 `ar`/`ranlib`（没有 `aarch64-linux-gnu-ar`）；cargo 需 `SSL_CERT_FILE`/`CARGO_HTTP_CAINFO` 指向 Termux `etc/tls/cert.pem`；编译时 PATH 前置 glibc/bin 让 gcc 找到 glibc 的 `ld`
+- 编译脚本：`~/tmp_ai/a2a-377/build.sh`，产物 `~/tmp_ai/a2a-377/target/release/agent2api-server`；旧 3.7.6 备份在 `~/tmp_ai/a2a-377/backup/`
