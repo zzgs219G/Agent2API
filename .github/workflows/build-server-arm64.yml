@@ -31,24 +31,16 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
-  build:
+  # 测试与正式编译并行跑：原来单 job 串行先 `cargo test --no-run` 再
+  # `cargo build --release`，两套产物不共用缓存，等于编两遍。拆开后总墙钟
+  # 时间取两者较长值；两者缓存键各自独立（host x86 / target arm64），命中不变。
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-unknown-linux-gnu
-
-      - name: 安装 aarch64 交叉工具链
-        # rusqlite(bundled sqlite) / ring 的 C 源码要 aarch64 的 C 编译器；
-        # libc6-dev-arm64-cross 是 gcc-aarch64-linux-gnu 的 Recommends，
-        # --no-install-recommends 下必须显式列出（见上游 Dockerfile 的同类说明）。
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -65,12 +57,23 @@ jobs:
           # 测试编译检查：agent2api 的 AGENTS.md 要求改后端后必须确认测试目标可编
           cargo test --locked -p agent2api-server --no-run
 
-      - name: 交叉编译 agent2api-server (aarch64)
+  build:
+    # 原生 aarch64 runner：免装 gcc-aarch64-linux-gnu / libc6-dev-arm64-cross，
+    # 也省掉每次 apt-get update；公开仓库免费，私有仓库按 2 倍分钟计费。
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri -> ../../target
+          cache-on-failure: true
+
+      - name: 编译 agent2api-server (aarch64 原生)
         working-directory: desktop-tauri/src-tauri
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
         run: |
           cargo build --locked --release -p agent2api-server \
             --target aarch64-unknown-linux-gnu

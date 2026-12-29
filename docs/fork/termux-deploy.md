@@ -293,7 +293,7 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 | `[Docs] 同步失败 429` / `EasyClash 出口不可用` | 无害告警 | 忽略 |
 | 日志里 `Wasm 资源池初始化失败` | Termux 内存映射限制 | 自动降级为按需分配，插件照常工作 |
 | `Refresh token is invalid or expired.` | 该账号 refresh_token 失效（上游 400） | 面板里重新授权 / 重新粘贴 refresh_token，或禁用该账号 |
-| 请求日志 `prompt == 缓存` 且只有几百 token | 插件 0.1.10 用量换算 bug | 装 fork Release 的 phanthy 0.1.11+（当前 0.1.12），见 `opencode-usage-上下文数字乱跳.md` |
+| 请求日志 `prompt == 缓存` 且只有几百 token | 插件 0.1.10 用量换算 bug | 装 fork Release 的 phanthy 0.1.11+（当前 0.1.13），见 `opencode-usage-上下文数字乱跳.md` |
 | `refresh_result_unconfirmed` / 上次续期结果尚未确认 | 刷新响应丢失，旧票可能已被轮换 | 不要反复重试，重新登录该账号；插件 0.1.12 起不再重复消耗旧票，见 `phanthy-刷新掉线-排查.md` |
 | 代理测试报 `google.com/generate_204` Connection reset | 本机网络访问不了 Google（默认测试网址） | 面板「网络代理 → 设置」把测试网址改成 `https://www.gstatic.com/generate_204` |
 
@@ -308,7 +308,7 @@ echo 'source "$HOME/a2abuild/status-prompt.sh"' >> ~/.bashrc
 | 云同步 | 2026-12-26 17:27 切换到 **Cloudflare R2**（S3 兼容，桶 `cloud-r2`，区域 `auto`），自动同步开启、间隔 **60 分钟**；原坚果云 WebDAV 配置保留未启用；WebDAV 流量 bug 见 `cloud-sync-流量排查.md` |
 | 运行目录 | `~/a2abuild/`（启动：`agent2api`，后台常驻；`agent2api -f` 前台） |
 | 数据目录 | `~/.agent2api/` |
-| 已装插件 | `agent2api-wasm-workbuddy` **0.1.10**、`agent2api-wasm-workbuddy-intl` **0.1.10**、`agent2api-wasm-raccoon` **0.1.11**、`scnet-agent2api` **0.1.12**（官方签名）；`agent2api-wasm-phanthy` **0.1.12**（本地安装，fork 自 `1720609125/phanthywork-agent2api`：0.1.11 修 Anthropic 用量换算，0.1.12 加 refresh_guard 续期防护）；社区插件 dashscope 0.5.0、astudio 0.1.5、alysis 0.4.1 |
+| 已装插件 | `agent2api-wasm-workbuddy` **0.1.11**、`agent2api-wasm-workbuddy-intl` **0.1.10**、`agent2api-wasm-raccoon` **0.1.11**、`agent2api-wasm-trae` **0.1.12**、`scnet-agent2api` **0.1.14**（官方签名）；`agent2api-wasm-phanthy` **0.1.13**（本地安装，fork 自 `1720609125/phanthywork-agent2api`：合入上游 0.1.13 内置窗口手机号登录，保留 0.1.11 用量换算、0.1.12 refresh_guard 续期防护）；社区插件 dashscope 0.5.0、astudio 0.1.5、alysis 0.4.1 |
 | 局域网 IP | `192.168.1.5` |
 | 调试抓包 | `debugMode` 开着时上游报文进 `debug_traffic`（含对话正文），排查完要关并清表 |
 
