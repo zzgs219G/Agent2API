@@ -7,6 +7,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [升级流程-接手手册.md](./升级流程-接手手册.md) | **接手必读**：上游版本 → 合并 → 云构建 → 部署 → 验证的完整 checklist、踩坑表、插件/账号报错速查 |
 | [termux-deploy.md](./termux-deploy.md) | 在 Android/Termux 上跑这个网关的完整笔记（含 plugins CDN 补丁、OpenCode v2 适配、账号导入格式差异、换机恢复步骤） |
 | [scripts/](./scripts/) | Termux 启动脚本副本：`agent2api`（默认后台常驻，`-f` 前台）、`start.sh`、`status-prompt.sh` |
 | [opencode-usage-上下文数字乱跳.md](./opencode-usage-上下文数字乱跳.md) | **已修复**：OpenCode 底部上下文只显示几百 / `prompt == cached` 的根因（phanthy 插件 0.1.10 用量换算）与修复、实测对照 |
@@ -22,7 +23,7 @@
 | `.github/workflows/build-server-arm64.yml` | 自用云构建：只编 `aarch64-unknown-linux-gnu` 的 `agent2api-server`，产出挂 Artifact |
 | 本目录 `docs/fork/` | fork 自用文档 |
 | phanthy 插件修复合集 | 不走本仓库：fork `zzgs219G/phanthywork-agent2api` **v0.1.13**（合入上游 0.1.13 内置窗口手机号登录 / 腾讯滑块；保留 0.1.11 修 Anthropic 用量换算，PR `1720609125/phanthywork-agent2api#4` 未合并；0.1.12 加 refresh_guard 防护续期丢票，**未提上游 PR**） |
-| 与上游关系 | 2026-12-27 已合入上游到 **v3.7.7**（`ea45a84f`，merge `d3e666ed`，含语音转写、全局 IP 白名单、Antigravity 多开、插件版本预检、WorkBuddy 单账号换号容错等）；此前 3.7.6（`da471ecf`，merge `1f75c48f`）、3.7.5（`50281f8c`，merge `842af5d2`）均已合并部署；fork 独有改动（CDN 补丁 / OpenCode v2 / 云构建 workflow / docs/fork）保持无冲突。注：2026-12-27 起 GitHub Actions 对本仓库报 `Actions has been disabled for this repository`，3.7.7 改为 Termux 本地交叉编译部署 |
+| 与上游关系 | 2027-01-01 已合入上游到 **v3.8.0**（`ba52e759`，merge `67760f2e`；此前依次合入 v3.7.7→v3.7.8→v3.7.9→v3.7.10，均已云构建部署）；fork 独有改动（CDN 补丁 / OpenCode v2 / 云构建 workflow / docs/fork）保持无冲突。GitHub Actions 于 2026-12-29 恢复，改用云构建部署（workflow 已优化为测试/构建并行 + 原生 ARM runner）；Actions 若再被禁用，本地工具链在 `~/tmp_ai/a2a-377/toolchain/` |
 
 ## 发版
 
